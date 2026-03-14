@@ -3,3 +3,4 @@ faiss-cpu
 langchain_text_splitters
 sentence_transformers
 langchain_community
+langchain-ollama
