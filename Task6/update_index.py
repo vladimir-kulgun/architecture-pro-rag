@@ -21,7 +21,7 @@ from pathlib import Path
 try:
     from langchain_community.vectorstores import FAISS
     from langchain_community.embeddings import HuggingFaceEmbeddings
-    from langchain.text_splitter import RecursiveCharacterTextSplitter
+    from langchain_text_splitters import RecursiveCharacterTextSplitter
     from langchain_core.documents import Document
 except ImportError as e:
     print(f"[ERROR] Missing dependency: {e}")
