@@ -1,0 +1,96 @@
+@startuml architecture
+!theme plain
+skinparam backgroundColor #FAFAFA
+skinparam defaultFontName "DejaVu Sans"
+skinparam ArrowColor #555555
+skinparam roundcorner 8
+
+title Автоматическое обновление RAG-индекса
+
+' ── Источник данных ──────────────────────────────────────────
+package "Источник данных" #EAF4FB {
+    folder "docs/" as docs {
+        file "*.md" as md
+        file "*.txt" as txt
+        file "*.pdf" as pdf
+    }
+}
+
+' ── Планировщик ──────────────────────────────────────────────
+package "Планировщик задач" #FFF8E1 {
+    component "cron / Task Scheduler\n(ежедневно в 06:00)" as scheduler
+}
+
+' ── Скрипт обновления ────────────────────────────────────────
+package "update_index.py" #EDF7ED {
+    component "1. Сканирование\n(MD5-сравнение)" as scan
+    component "2. Чтение файлов\n(.md / .txt / .pdf)" as reader
+    component "3. Чанкование\nRecursiveCharacterTextSplitter\n(chunk=512, overlap=64)" as chunker
+    component "4. Генерация эмбеддингов\nmultilingual-e5-large" as embedder
+    component "5. Обновление индекса\nFAISS.add_documents()" as updater
+    component "6. Сохранение state\ndocs_state.json (md5)" as state_writer
+}
+
+' ── Хранилище ────────────────────────────────────────────────
+package "index/" as index_pkg #F3F0FB {
+    database "FAISS\nindex.faiss\nindex.pkl" as faiss
+    file "docs_state.json" as state_file
+    file "last_run.json" as last_run
+}
+
+' ── Логи ────────────────────────────────────────────────────
+package "Логирование" #FFF0F0 {
+    file "update_index.log\n(файловый лог)" as logfile
+    file "cron_stdout.log\n(stdout cron)" as cron_log
+}
+
+' ── RAG-бот ──────────────────────────────────────────────────
+package "RAG-бот (bot.py)" #F9F9F9 {
+    component "RagEngine\n(rag.py)" as rag
+}
+
+' ── Связи ────────────────────────────────────────────────────
+scheduler -down-> scan : запускает update_index.py
+
+docs -right-> scan : новые / изменённые файлы
+state_file -right-> scan : загрузка предыдущего state
+
+scan -down-> reader : список изменённых Path
+reader -down-> chunker : текст документа
+chunker -down-> embedder : список чанков (Document)
+embedder -down-> updater : чанки + векторы
+updater -down-> state_writer
+
+updater -right-> faiss : сохраняет индекс
+state_writer -right-> state_file : обновляет md5
+updater -right-> last_run : статистика запуска
+
+scan -right-> logfile : события сканирования
+updater -right-> logfile : кол-во чанков, векторов, ошибки
+scheduler --> cron_log : stdout / stderr
+
+faiss -down-> rag : читает индекс при старте
+
+note bottom of scheduler
+  Linux/macOS:
+  0 6 * * * python update_index.py
+  --
+  Windows:
+  schtasks /SC DAILY /ST 06:00
+  --
+  При ошибке: код выхода 1,
+  пишет в cron_stdout.log
+end note
+
+note right of last_run
+  {
+    "started_at": "...",
+    "files_added": 3,
+    "chunks_added": 24,
+    "errors": [],
+    "total_vectors": 312,
+    "elapsed_sec": 12.4
+  }
+end note
+
+@enduml

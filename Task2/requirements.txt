@@ -1,0 +1,8 @@
+requests
+requests-html
+beautifulsoup4
+lxml
+lxml-html-clean
+pyppeteer
+fake-useragent
+tqdm
